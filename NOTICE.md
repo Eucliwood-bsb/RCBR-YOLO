@@ -16,6 +16,18 @@ The experiments were run with a project-built Ultralytics wheel. This repository
 does **not** redistribute that wheel; `requirements.txt` pins the version string
 only. The code path here uses standard Ultralytics APIs.
 
+## Dataset: ShoePrint
+
+The ShoePrint dataset is **not** distributed with this repository and is **not**
+covered by the AGPL-3.0 code license. A representative nine-category sample is
+archived on Zenodo (DOI 10.5281/zenodo.24153743). The complete 5,961-image
+dataset, fixed style-disjoint split files, source-to-derived coordinate mappings
+and annotation guidelines are available free of charge to accredited universities
+and research institutions for non-commercial academic use on institutional
+application to the contact address in the paper. Redistribution and commercial
+use are prohibited; publication of illustrative image samples in academic papers
+is permitted.
+
 ## Other dependencies
 
 | package | license |

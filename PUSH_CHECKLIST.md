@@ -1,7 +1,7 @@
 # Push checklist
 
-The tree is code-only: datasets, weights, runs, predictions, logs and generated
-reports are excluded by `.gitignore`.
+The tree contains code and documentation only: datasets, weights, runs,
+predictions, logs and generated reports are excluded by `.gitignore`.
 
 ## 1. Before the first commit
 
@@ -9,6 +9,9 @@ reports are excluded by `.gitignore`.
 - [ ] Add author/contact or a `CITATION.cff` if the paper is public.
 - [ ] Confirm `git status` contains no `data/`, `weights/`, `runs/`, `reports/`,
       `state/` or `*.pt` files.
+- [ ] Keep the manuscript folder (`RCBR-YOLO_ .../`, including the ≈53 MB PDF and
+      its ≈43 MB `figs/` originals) out of the commit unless intended; only the
+      downscaled README figures in `docs/figures/` are meant to be tracked.
 - [ ] Confirm no machine-specific path remains:
       `grep -RIn "D:/" src scripts tests docs configs README.md`
       (expected: nothing).

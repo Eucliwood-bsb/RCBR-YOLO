@@ -26,3 +26,7 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Manuscript sources / PDFs are kept local, not part of the code release
+RCBR-YOLO_*/
+*.pdf

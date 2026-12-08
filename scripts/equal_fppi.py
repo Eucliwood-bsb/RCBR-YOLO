@@ -21,7 +21,7 @@ TASK = Path(__file__).resolve().parent
 ROOT = TASK.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from evaluate_operating_points import class_aware_nms, load_gt, sweep  # noqa: E402
+from evaluate_operating_points import class_aware_nms, load_gt, point, sweep  # noqa: E402
 
 import paths  # noqa: E402
 
@@ -40,25 +40,25 @@ def prediction_paths() -> dict[str, dict[int, Path]]:
     return out
 
 
-def curve(path: Path) -> tuple[np.ndarray, float, int]:
-    """returns (fppi array indexed by k, tp array, n_gt); n_images fixed at 50."""
+def curve(path: Path):
+    """returns (ordered predictions, cumulative tp, gt, image ids, fppi array)."""
     _, gt_all, img_ids = load_gt("test")
     raw = json.loads(path.read_text(encoding="utf-8"))
     preds = class_aware_nms(raw, 0.7)
     ordered, tp = sweep(preds, gt_all, img_ids)
-    n_gt = sum(len(v) for v in gt_all.values())
     tp_arr = np.asarray(tp, dtype=np.float64)                     # len = len(ordered)+1
     k = np.arange(tp_arr.size, dtype=np.float64)
     fppi = (k - tp_arr) / len(img_ids)
-    return fppi, tp_arr, n_gt
+    return ordered, tp, gt_all, img_ids, fppi
 
 
-def recall_at(fppi: np.ndarray, tp: np.ndarray, n_gt: int, target: float) -> tuple[float, float]:
+def recall_at(ordered, tp, gt, img_ids, fppi: np.ndarray, target: float) -> tuple[float, float]:
     ok = np.nonzero(fppi <= target + 1e-12)[0]
     if ok.size == 0:
         return 0.0, 0.0
     k = int(ok[-1])
-    return float(tp[k] / n_gt), float(fppi[k])
+    p = point(ordered, tp, k, len(img_ids), sum(len(v) for v in gt.values()), gt, img_ids)
+    return float(p["recall"] or 0.0), float(p["fppi"])
 
 
 def main() -> int:
@@ -68,9 +68,9 @@ def main() -> int:
         for s, p in per.items():
             if not p.is_file():
                 continue
-            fppi, tp, n_gt = curve(p)
+            ordered, tp, gts, ids, fppi = curve(p)
             rec["per_seed"][str(s)] = {f"{t:g}": dict(zip(("recall", "fppi"),
-                                                          recall_at(fppi, tp, n_gt, t)))
+                                                          recall_at(ordered, tp, gts, ids, fppi, t)))
                                        for t in TARGETS}
         if not rec["per_seed"]:
             continue

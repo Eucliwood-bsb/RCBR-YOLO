@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Unified operating-point evaluation for the ShoePrint local-image detection task.
 
-Implements the project evaluation protocol (see `docs/PROTOCOL.md`) as far as it
-applies to a pinhole-only detection subset:
+Implements the project evaluation protocol (see `docs/PROTOCOL.md`) on the
+seven-class reference-free ShoePrint benchmark (pinhole, edge burst, insufficient
+ink, ink bleeding, contamination, bubble, smearing):
 
-  * FPPI  = (#FP over ALL evaluated local images) / (#evaluated local images),
-            denominator includes the empty-target images           (§4.1)
+  * FPPI  = (#FP over ALL evaluated local crops, summed across categories) /
+            (#evaluated local crops); the denominator includes defect-free crops
   * match : same class, one-to-one, IoU >= 0.50, predictions in descending confidence,
-            each prediction -> unmatched same-class GT with the largest IoU (§3.2)
-  * TP/FP/FN, P = TP/(TP+FP), R = TP/(TP+FN), F2 = 5PR/(4P+R)      (§3.1, §6.1)
+            each prediction -> unmatched same-class GT with the largest IoU
+  * per-class TP_c/FP_c/FN_c, P_c = TP_c/(TP_c+FP_c), R_c = TP_c/(TP_c+FN_c),
+            then macro-averaged over the seven categories:
+            P = mean_c P_c, R = mean_c R_c, F2 = 5PR/(4P+R)
   * threshold per budget: among thresholds with FPPI <= b choose the one with the highest
-            recall; ties -> lower FPPI; still tied -> higher threshold (deterministic)  (§4.3)
-  * fixed supplementary point: confidence 0.25                      (§6.3)
-  * mAP50 / mAP50-95 on the same NMS'd predictions, not truncated at 0.25  (§7)
+            macro-averaged recall; ties -> lower FPPI; still tied -> higher threshold  (§5)
+  * fixed supplementary point: confidence 0.25, IoU 0.50                       (§6)
+  * mAP50 / mAP75 / mAP50-95 macro-averaged over categories on the same NMS'd
+            predictions, not truncated at 0.25                               (§7)
 
 Conventions that the document does not fix explicitly are stated here and in
 reports/evaluation_protocol.md:
@@ -20,8 +24,9 @@ reports/evaluation_protocol.md:
     re-applying is a no-op in practice -- checked and reported);
   * a "threshold" is a real prediction score (or +inf for the empty prediction set), so every
     reported operating point is implementable -- no interpolation;
-  * nGT == 0 -> recall = None ("not applicable"), precision/recall denominators 0 -> None;
-  * F2 is reported only when both P and R are defined.
+  * macro P and macro R are averaged over the C categories that have GT (C = 7
+    on ShoePrint); a category with GT but no kept prediction contributes
+    P_c = R_c = 0. F2 is reported only when both macro P and macro R exist.
 """
 from __future__ import annotations
 
@@ -124,21 +129,23 @@ def valid_cut_points(ordered):
 
 
 def point(ordered, tp, k, n_images, n_gt, gt, image_ids):
-    """metrics for the operating point that keeps the first k predictions"""
+    """Metrics for the operating point that keeps the first k predictions.
+
+    ``precision``, ``recall`` and ``f2`` are macro-averages over categories
+    (paper definition). ``tp``/``fp``/``fn`` and ``fppi`` stay as global counts:
+    FPPI aggregates false alarms across all categories before dividing by the
+    number of evaluated crops, including defect-free ones.
+    """
     fp = k - tp[k]
     thr = float("inf") if k == 0 else float(ordered[k - 1]["score"])
-    rec = None if n_gt == 0 else tp[k] / n_gt
-    prec = None if k == 0 else tp[k] / k
-    f2 = None
-    if prec is not None and rec is not None and (4 * prec + rec) > 0:
-        f2 = 5 * prec * rec / (4 * prec + rec)
-    # per-scene false alarms, using the same kept set
+    # per-scene false alarms and per-class TP/FP, using the same kept set
     kept = ordered[:k]
     by_img = {}
     for p in kept:
         by_img[p["image_id"]] = by_img.get(p["image_id"], 0) + 1
     matched_per_img = {}
-    # recompute per-image TP for the kept prefix (needed for the A/B split)
+    tp_by_cat, fp_by_cat = {}, {}
+    # recompute per-image/per-class matching for the kept prefix
     used = {i: [False] * len(gt.get(i, [])) for i in image_ids}
     for p in kept:
         gts = gt.get(p["image_id"], [])
@@ -152,6 +159,35 @@ def point(ordered, tp, k, n_images, n_gt, gt, image_ids):
         if bi >= 0:
             used[p["image_id"]][bi] = True
             matched_per_img[p["image_id"]] = matched_per_img.get(p["image_id"], 0) + 1
+            c = p["category_id"]
+            tp_by_cat[c] = tp_by_cat.get(c, 0) + 1
+        else:
+            c = p["category_id"]
+            fp_by_cat[c] = fp_by_cat.get(c, 0) + 1
+
+    n_gt_by_cat = {}
+    for gts in gt.values():
+        for g in gts:
+            n_gt_by_cat[g["category_id"]] = n_gt_by_cat.get(g["category_id"], 0) + 1
+
+    per_class, ps, rs = {}, [], []
+    for c in sorted(set(n_gt_by_cat) | set(tp_by_cat) | set(fp_by_cat)):
+        tpc = tp_by_cat.get(c, 0)
+        fpc = fp_by_cat.get(c, 0)
+        ngtc = n_gt_by_cat.get(c, 0)
+        pc = tpc / (tpc + fpc) if (tpc + fpc) > 0 else None
+        rc = tpc / ngtc if ngtc > 0 else None
+        per_class[str(c)] = {"tp": tpc, "fp": fpc, "fn": ngtc - tpc, "n_gt": ngtc,
+                             "precision": pc, "recall": rc}
+        if ngtc > 0:  # the C benchmark categories; 0/0 precision counts as 0
+            ps.append(pc if pc is not None else 0.0)
+            rs.append(rc)
+    prec = sum(ps) / len(ps) if ps else None
+    rec = sum(rs) / len(rs) if rs else None
+    f2 = None
+    if prec is not None and rec is not None and (4 * prec + rec) > 0:
+        f2 = 5 * prec * rec / (4 * prec + rec)
+
     empty_ids = [i for i in image_ids if len(gt.get(i, [])) == 0]
     defect_ids = [i for i in image_ids if len(gt.get(i, [])) > 0]
     e_fp = sum(by_img.get(i, 0) for i in empty_ids)
@@ -159,6 +195,7 @@ def point(ordered, tp, k, n_images, n_gt, gt, image_ids):
     return {
         "k": k, "threshold": thr, "fppi": fp / n_images, "tp": tp[k], "fp": fp,
         "fn": n_gt - tp[k], "precision": prec, "recall": rec, "f2": f2,
+        "n_classes": len(per_class), "per_class": per_class,
         "empty_images": len(empty_ids), "empty_alarm_images": sum(1 for i in empty_ids if by_img.get(i, 0) > 0),
         "empty_alarm_rate": (sum(1 for i in empty_ids if by_img.get(i, 0) > 0) / len(empty_ids)) if empty_ids else None,
         "empty_fp_total": e_fp, "empty_fp_per_img": e_fp / len(empty_ids) if empty_ids else None,
@@ -169,7 +206,7 @@ def point(ordered, tp, k, n_images, n_gt, gt, image_ids):
 
 
 def select(points, budget):
-    """max recall s.t. FPPI <= budget; ties -> lower FPPI; still tied -> higher threshold."""
+    """max macro recall s.t. FPPI <= budget; ties -> lower FPPI; then higher threshold."""
     ok = [p for p in points if p["fppi"] <= budget + 1e-12]
     if not ok:
         return None

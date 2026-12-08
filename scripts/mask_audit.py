@@ -68,7 +68,7 @@ def main() -> int:
     m = DetectionModel(dict(base.yaml), nc=9, ch=3, verbose=False).float()
     m.load(base)
     m.args = get_cfg()
-    m.args.epochs = 80
+    m.args.epochs = 200
     m.args.mosaic = 0.0
     m = m.to(dev).eval()
 
@@ -242,8 +242,8 @@ def main() -> int:
          "## 4. 结论边界", "",
          "- 这只证明「按该规则能得到非退化的正/负集合」，**不证明排序损失有效**；",
          "- ex12 用同一排除规则训练过同构损失，结果是负的（R@0.05 0.430→0.377）；",
-         "- CR 的 prototype 要求逐类掩码，本审计的正样本统计显示只有 pinhole 有分配，"
-         "与 §6 的结论一致。", ""]
+         "- CR 的 prototype 要求逐类掩码；本审计按类别统计，七个参考无关类别中"
+         "没有正样本分配的类别会被逐类循环跳过。", ""]
     (rep / "mask_audit.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     print(json.dumps({k: out[k] for k in ("totals", "per_image", "levels")}, indent=1))
     print("written reports/mask_audit.md")

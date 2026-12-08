@@ -10,7 +10,8 @@ Matches the reference prototype in `cr_modules.py`:
 
 Design choices (differences from a sigmoid+hinge ranking loss used in earlier internal experiments):
   * logits + softplus instead of sigmoid probabilities + hinge;
-  * per-class masks and a per-image-class mean, not pinhole-only;
+  * per-class masks and a per-image-class mean over the seven benchmark categories,
+    not a single-category loss;
   * only the one-to-many branch (inference branch), one-to-one stays stock;
   * the term is added after the loss gains, so `beta` is the literal weight of L_rank.
 

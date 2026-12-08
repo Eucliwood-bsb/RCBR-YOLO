@@ -290,7 +290,7 @@ def main() -> int:
     dump(rep / "integration_audit.json", out)
 
     # ---- report
-    L = ["# CR-YOLO × YOLO26m 接入审计（真实执行）", "",
+    L = ["# RCBR-YOLO × YOLO26m 接入审计（真实执行）", "",
          f"> {time.strftime('%Y-%m-%d %H:%M:%S')} · {out['cuda']} · torch {out['torch']}",
          f"> 权重：`{ckpt}`（只读）", f"> 原型 `cr_modules.py` sha256 `{out['cr_source_sha256'][:16]}…`",
          f"> 插入层：{list(LEVELS)}，radii={list(RADII)}", ""]

@@ -85,7 +85,7 @@ def main() -> int:
     m = DetectionModel(dict(base.yaml), nc=9, ch=3, verbose=False).float()
     m.load(base)
     m.args = get_cfg()
-    m.args.epochs = 80
+    m.args.epochs = 200
     m.args.mosaic = 0.0
     m = m.to(dev).train()
 
@@ -202,7 +202,7 @@ def main() -> int:
          "## 5. 边界", "",
          "- 只验证接入正确与量级，不验证效果；",
          "- 掩码规则与 `mask_audit` 相同（IoU>0.5 或 GT 外扩 2 px 排除任一类正候选）；",
-         "- 本基准只有 pinhole 有正样本，其余类的 L_rank 恒为 0（逐类循环会跳过）。", ""]
+         "- 本基准采用七个参考无关类别；L_rank 逐类计算，只在存在有效正/负对的图像-类别对上有梯度。", ""]
     (rep / "rank_loss_check.md").write_text("\n".join(L), encoding="utf-8")
     print(json.dumps(out, indent=1, default=float)[:2000])
     return 0

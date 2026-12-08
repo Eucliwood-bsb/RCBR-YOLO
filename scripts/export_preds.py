@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export predictions for one split with the evaluation protocol.
 
-Uses Ultralytics ``DetectionPredictor`` with the recorded export settings
+Uses Ultralytics ``DetectionPredictor`` with the paper's export settings
 (``imgsz=640, conf=0.001, iou=0.7, max_det=300, rect=True``) and writes a COCO
 prediction list with one-based ``category_id`` (class index + 1), matching the
 annotation files.

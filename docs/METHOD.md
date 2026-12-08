@@ -1,14 +1,21 @@
-# Method (paper draft, code-consistent)
+# Method (paper-consistent)
 
 This note mirrors `src/cr_modules.py` and `src/cr_rank_loss.py`. It contains no
 experimental results.
 
 ## Task
 
-Local-image detection of shoe-print defects: the detector receives a 640×640
-local crop and predicts boxes, category labels and confidence scores. No
-reference image is used at inference. Training, validation and test are
-disjoint at the source-image level.
+Reference-free detection of screen-printing defects on shoe uppers: the detector
+receives a 640×640 local crop cut from a native 9344×7000 capture and predicts
+boxes, category labels and confidence scores for the seven appearance-based
+categories (`pinhole`, `edge burst`, `insufficient ink`, `ink bleeding`,
+`contamination`, `bubble`, `smearing`). No reference image, CAD drawing or
+segmentation mask is used at inference. Training, validation and test are
+disjoint at the product-style and source-image level (50/7/7 styles,
+4,761/600/600 original images); local crops inherit the split of their parent
+image. The complete ShoePrint resource also annotates `misalignment` and
+`broken line`, which are omitted from the benchmark label set without ignore
+regions.
 
 ## Multi-distance relative context (MRC)
 

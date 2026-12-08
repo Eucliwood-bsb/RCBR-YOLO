@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train one RCBR-YOLO arm/seed with the recorded recipe (see docs/PROTOCOL.md).
+"""Train one RCBR-YOLO arm/seed with the paper recipe (see docs/PROTOCOL.md).
 
   A  : stock YOLO26m (no context block, stock loss)
   B  : P3/P4 RelativeContextBlock, stock loss
@@ -9,7 +9,8 @@
 Injection points: context blocks in `setup_model` (after pretrained weights load), criterion and
 loss-statistics wrapper in `set_model_attributes` (after hyp/args, before optimizer and EMA).
 
-Writes runs/arms/<tag>/weights/last.pt and runs/arms/<tag>/epoch_log.jsonl.
+Writes runs/arms/<tag>/weights/best.pt (validation-fitness checkpoint) and
+runs/arms/<tag>/epoch_log.jsonl.
 """
 from __future__ import annotations
 
@@ -89,7 +90,8 @@ def main() -> int:
     ap.add_argument("--arm", choices=("A", "B", "C", "D"), required=True)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--beta", type=float, default=0.0)
-    ap.add_argument("--epochs", type=int, default=80)
+    ap.add_argument("--epochs", type=int, default=200)
+    ap.add_argument("--patience", type=int, default=30)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--device", default="0")
     ap.add_argument("--workers", type=int, default=2)
@@ -118,7 +120,7 @@ def main() -> int:
         "recipe": "SGD lr0=5e-3 lrf=0.01 momentum=.937 wd=5e-4 warmup5 nbs64 batch8 amp deterministic; "
                   "mosaic0 close_mosaic10 scale.5 translate.1 fliplr.5; "
                   "erasing/randaugment are configured but inert for detection; "
-                  "80ep patience80 last.pt",
+                  f"{args.epochs}ep patience{args.patience} best.pt",
         "env": {"torch": torch.__version__, "cuda": torch.cuda.get_device_name(0)},
     }
     (run_dir / "run_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -167,17 +169,17 @@ def main() -> int:
     model.train(trainer=ArmTrainer, data=str(DATA), epochs=args.epochs, imgsz=640, batch=args.batch,
                 device=args.device, workers=args.workers, optimizer="SGD", lr0=0.005, lrf=0.01, momentum=0.937,
                 weight_decay=0.0005, warmup_epochs=5.0, nbs=64, amp=True, deterministic=True,
-                patience=args.epochs, close_mosaic=10, mosaic=0.0, scale=0.5, translate=0.1,
+                patience=args.patience, close_mosaic=10, mosaic=0.0, scale=0.5, translate=0.1,
                 degrees=0.0, shear=0.0, perspective=0.0, flipud=0.0, fliplr=0.5, mixup=0.0,
                 copy_paste=0.0, erasing=0.4, auto_augment="randaugment", plots=False,
                 save_period=-1, cache=False, val=True, seed=args.seed, max_det=300,
                 project=str(paths.RUNS / "arms"), name=tag, exist_ok=True, verbose=True)
 
-    last = run_dir / "weights" / "last.pt"
-    meta.update({"status": "ok" if last.is_file() else "missing_last",
+    best = run_dir / "weights" / "best.pt"
+    meta.update({"status": "ok" if best.is_file() else "missing_best",
                  "elapsed_s": round(time.time() - t0, 1),
-                 "last_sha256": sha(last) if last.is_file() else None,
-                 "last_bytes": last.stat().st_size if last.is_file() else 0,
+                 "best_sha256": sha(best) if best.is_file() else None,
+                 "best_bytes": best.stat().st_size if best.is_file() else 0,
                  "cuda_max_mem_GB": round(torch.cuda.max_memory_allocated() / 1e9, 3),
                  "ended": datetime.now().isoformat(timespec="seconds")})
     (run_dir / "run_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

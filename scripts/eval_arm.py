@@ -47,7 +47,7 @@ def main() -> int:
     args = ap.parse_args()
 
     run = paths.RUNS / "arms" / args.tag
-    weights = run / "weights" / "last.pt"
+    weights = run / "weights" / "best.pt"
     if not weights.is_file():
         raise FileNotFoundError(weights)
     preds = run / "preds"

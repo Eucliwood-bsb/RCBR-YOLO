@@ -33,9 +33,9 @@ def main() -> int:
         arm, seed, beta = spec.split(":")
         seed, beta = int(seed), float(beta)
         tag = f"{arm}_s{seed}" + (f"_b{beta:g}" if arm in ("C", "D") else "")
-        last = paths.RUNS / "arms" / tag / "weights" / "last.pt"
-        if last.is_file() and last.stat().st_size > 0:
-            print(f"[skip] {tag} already has last.pt", flush=True)
+        best = paths.RUNS / "arms" / tag / "weights" / "best.pt"
+        if best.is_file() and best.stat().st_size > 0:
+            print(f"[skip] {tag} already has best.pt", flush=True)
             log.write(json.dumps({"tag": tag, "status": "skipped",
                                   "at": datetime.now().isoformat(timespec="seconds")}) + "\n")
             continue
